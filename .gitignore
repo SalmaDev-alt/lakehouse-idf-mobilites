@@ -1,0 +1,20 @@
+# Données volumineuses
+data/sources/*.csv
+data/sources/*.json
+
+# Logs
+logs/*.log
+logs/*.txt
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+# Docker volumes
+volumes/
+
+# OS
+.DS_Store
+Thumbs.db

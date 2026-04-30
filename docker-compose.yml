@@ -1,0 +1,169 @@
+networks:
+  hadoop_net:
+    driver: bridge
+
+volumes:
+  namenode_data:
+  datanode_data:
+  postgres_data:
+
+services:
+
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    restart: unless-stopped
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    volumes:
+      - namenode_data:/hadoop/dfs/name
+      - ./data:/data
+    environment:
+      - CLUSTER_NAME=idf_lakehouse
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+      - HDFS_CONF_dfs_replication=1
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop_net
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    restart: unless-stopped
+    ports:
+      - "9864:9864"
+    volumes:
+      - datanode_data:/hadoop/dfs/data
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+      - HDFS_CONF_dfs_replication=1
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - namenode
+    networks:
+      - hadoop_net
+
+  resourcemanager:
+    image: bde2020/hadoop-resourcemanager:2.0.0-hadoop3.2.1-java8
+    container_name: resourcemanager
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - namenode
+      - datanode
+    networks:
+      - hadoop_net
+
+  nodemanager:
+    image: bde2020/hadoop-nodemanager:2.0.0-hadoop3.2.1-java8
+    container_name: nodemanager
+    restart: unless-stopped
+    ports:
+      - "8042:8042"
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - resourcemanager
+    networks:
+      - hadoop_net
+
+  spark-master:
+    image: apache/spark:3.5.0
+    container_name: spark-master
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+      - "4040:4040"
+    environment:
+      - SPARK_NO_DAEMONIZE=true
+    volumes:
+      - ./spark_apps:/opt/spark_apps
+      - ./data:/data
+      - ./logs:/opt/spark_apps/logs
+    command: >
+      bash -c "/opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+      --host spark-master --port 7077 --webui-port 8080"
+    depends_on:
+      - namenode
+    networks:
+      - hadoop_net
+
+  spark-worker:
+    image: apache/spark:3.5.0
+    container_name: spark-worker
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./spark_apps:/opt/spark_apps
+      - ./data:/data
+      - ./logs:/opt/spark_apps/logs
+    command: >
+      bash -c "/opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
+      spark://spark-master:7077 --webui-port 8081"
+    depends_on:
+      - spark-master
+    networks:
+      - hadoop_net
+
+  spark-history:
+    image: apache/spark:3.5.0
+    container_name: spark-history
+    restart: unless-stopped
+    ports:
+      - "18080:18080"
+    volumes:
+      - ./spark_apps:/opt/spark_apps
+      - ./logs:/opt/spark_apps/logs
+    command: >
+      bash -c "/opt/spark/bin/spark-class org.apache.spark.deploy.history.HistoryServer"
+    environment:
+      - SPARK_HISTORY_OPTS=-Dspark.history.fs.logDirectory=/opt/spark_apps/logs
+    depends_on:
+      - namenode
+    networks:
+      - hadoop_net
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=datamarts
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=admin2024!
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - hadoop_net
+
+  api:
+    image: python:3.11-slim
+    container_name: idf_api
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./api:/app
+      - ./logs:/app/logs
+    working_dir: /app
+    command: >
+      bash -c "pip install flask flask-jwt-extended sqlalchemy psycopg2-binary --quiet && python api.py --db-url postgresql://admin:admin2024!@postgres:5432/datamarts --secret-key MonSecretJWT2024! --port 5000"
+    depends_on:
+      - postgres
+    networks:
+      - hadoop_net
