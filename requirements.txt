@@ -1,0 +1,25 @@
+
+#  Lakehouse IDF Mobilités — Dépendances Python
+#  Projet Data Engineering — EFREI Paris 2025-2026
+
+
+#  API REST 
+flask==3.0.3
+flask-jwt-extended==4.6.0
+SQLAlchemy==2.0.30
+psycopg2-binary==2.9.9
+
+#  PySpark (si exécution locale sans cluster) 
+# pyspark==3.5.0
+# Sur le cluster Docker, Spark est déjà installé dans le conteneur
+# Décommenter uniquement pour tests locaux sans Docker
+
+#  Génération de données (stdlib Python uniquement) 
+# csv, json, random, datetime — aucune dépendance externe
+
+#  Utilitaires 
+python-dotenv==1.0.1
+
+#  Dev / Tests 
+pytest==8.2.0
+requests==2.32.2
